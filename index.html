@@ -29,6 +29,28 @@ main{max-width:1180px;margin:24px auto;padding:0 18px}
 <script>
 const FEED='./US_local_guide.xml';
 const isAtlantaChannel=()=>true;
+const stationNames={
+ 'WATL':'The ATL / Quest',
+ 'WDNV-LD':'WDNV Atlanta — France 24',
+ 'WTBS-LD':'WTBS Atlanta — France 24',
+ 'WDWW-LD':'WDWW Atlanta — Defy TV',
+ 'WGGD-LD':'WGGD — Daystar',
+ 'WTHC-LD':'The Atlanta Channel',
+ 'WDTA-LD':'WDTA — Daystar',
+ 'WUVM-LD':'WUVM — Defy TV / 365BLK',
+ 'WSKC-CD':'WSKC — MeTV Toons / Story Television',
+ 'WATC-DT':'WATC-TV 57',
+ 'WGTA':'WGTA — MeTV',
+ 'WKTB-CD':'Telemundo Atlanta',
+ 'WGTV':'GPB — PBS',
+ 'WLVO-LD':'WLVO — Joy TV',
+ 'WYGA-CD':'WYGA — CBN News',
+ 'WEQT-LD':'WEQT — Atlanta Guide / Shop',
+ 'WUVG-DT':'Univision Atlanta',
+ 'WIGL-LD':'WIGL — TCT',
+ 'WUPA':'Atlanta 69 — CBS',
+ 'WANF':'Atlanta News First — CBS'
+};
 let channels=[],programmes=[],selectedDay='',allLoaded=false;
 const $=id=>document.getElementById(id);
 const tz='America/New_York';
@@ -43,7 +65,7 @@ async function load(){
   const buf=await res.arrayBuffer();let xml;
   if(buf[0]===0x1f&&buf[1]===0x8b){if(!('DecompressionStream'in window))throw Error('This browser cannot decompress the guide.');const stream=new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'));xml=await new Response(stream).text()}else xml=new TextDecoder().decode(buf);
   const doc=new DOMParser().parseFromString(xml,'application/xml');if(doc.querySelector('parsererror'))throw Error('Could not read XMLTV data.');
-  channels=[...doc.querySelectorAll('channel')].map(c=>({id:c.getAttribute('id'),name:nodeText(c,'display-name')||c.getAttribute('id')})).filter(c=>c.id);
+  channels=[...doc.querySelectorAll('channel')].map(c=>{const id=c.getAttribute('id');const raw=[...c.querySelectorAll('display-name')].map(n=>n.textContent.trim()).filter(Boolean);const key=Object.keys(stationNames).find(k=>id.toUpperCase().includes(k));return {id,name:key?stationNames[key]:(raw[0]||id),callsign:raw[0]||id};}).filter(c=>c.id);
   programmes=[...doc.querySelectorAll('programme')].map(p=>({channel:p.getAttribute('channel'),start:parseDate(p.getAttribute('start')||''),stop:parseDate(p.getAttribute('stop')||''),title:nodeText(p,'title')||'Untitled',sub:nodeText(p,'sub-title'),desc:nodeText(p,'desc')})).filter(p=>p.start&&p.stop);
   allLoaded=true;makeDays();render();
   $('status').textContent=channels.length+' channels · '+programmes.length.toLocaleString()+' programme listings · Feed checked '+new Date().toLocaleTimeString();
@@ -53,7 +75,7 @@ function makeDays(){const days=[];const now=new Date();for(let i=0;i<4;i++){cons
 function render(){
  if(!allLoaded)return;const q=$('search').value.toLowerCase();const mode=$('channelFilter').value;const now=new Date();
  const relevant=channels.filter(isAtlantaChannel).filter(c=>(c.name+' '+c.id).toLowerCase().includes(q)||programmes.some(p=>p.channel===c.id&&dateKey(p.start)===selectedDay&&(p.title+' '+p.desc).toLowerCase().includes(q)));
- const html=relevant.map(c=>{const shows=programmes.filter(p=>p.channel===c.id&&dateKey(p.start)===selectedDay&&p.stop>now).sort((a,b)=>a.start-b.start).filter(p=>!q||(p.title+' '+p.desc+' '+c.name).toLowerCase().includes(q)).slice(0,12);return '<article class="channel"><h2>'+esc(c.name)+'</h2><div class="id">'+esc(c.id)+'</div>'+(shows.length?shows.map(p=>'<div class="program"><div class="time">'+fmt(p.start)+' – '+fmt(p.stop)+(p.start<=now&&p.stop>now?' · NOW':'')+'</div><div class="show">'+esc(p.title)+'</div>'+(p.sub?'<div class="desc">'+esc(p.sub)+'</div>':'')+(p.desc?'<div class="desc">'+esc(p.desc)+'</div>':'')+'</div>').join(''):'<div class="empty">No listings found for this day.</div>')+'</article>'}).join('');
+ const html=relevant.map(c=>{const shows=programmes.filter(p=>p.channel===c.id&&dateKey(p.start)===selectedDay&&p.stop>now).sort((a,b)=>a.start-b.start).filter(p=>!q||(p.title+' '+p.desc+' '+c.name).toLowerCase().includes(q)).slice(0,12);return '<article class="channel"><h2>'+esc(c.name)+'</h2><div class="id">Call sign: '+esc(c.callsign)+' · '+esc(c.id)+'</div>'+(shows.length?shows.map(p=>'<div class="program"><div class="time">'+fmt(p.start)+' – '+fmt(p.stop)+(p.start<=now&&p.stop>now?' · NOW':'')+'</div><div class="show">'+esc(p.title)+'</div>'+(p.sub?'<div class="desc">'+esc(p.sub)+'</div>':'')+(p.desc?'<div class="desc">'+esc(p.desc)+'</div>':'')+'</div>').join(''):'<div class="empty">No listings found for this day.</div>')+'</article>'}).join('');
  $('guide').innerHTML=html||'<div class="empty">No matching channels. Try “All channels in local feed” or clear your search.</div>';
 }
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
