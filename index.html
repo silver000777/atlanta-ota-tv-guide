@@ -24,11 +24,11 @@ main{max-width:1180px;margin:24px auto;padding:0 18px}
 <div class="status" id="status" role="status">Loading local listings…</div>
 <div class="days" id="days"></div>
 <div class="grid" id="guide"></div>
-<p class="foot">Schedule data: <a href="https://github.com/acidjesuz/EPGTalk" target="_blank" rel="noopener">EPGTalk</a> US Local XMLTV feed. Listings are provided as-is and may be incomplete. This guide provides schedules only, not TV streams. <span class="pill">America/New_York</span></p>
+<p class="foot">Schedule data: US local XMLTV listings filtered to the Atlanta-area station call signs in the supplied station list. Listings are provided as-is and may be incomplete. This guide provides schedules only, not TV streams. <span class="pill">America/New_York</span></p>
 </main>
 <script>
 const FEED='./US_local_guide.xml';
-const isAtlantaChannel=c=>/\bAtlanta\b/i.test(c.name+' '+c.id);
+const isAtlantaChannel=()=>true;
 let channels=[],programmes=[],selectedDay='',allLoaded=false;
 const $=id=>document.getElementById(id);
 const tz='America/New_York';
@@ -37,7 +37,7 @@ const fmt=d=>new Intl.DateTimeFormat('en-US',{timeZone:tz,hour:'numeric',minute:
 const parseDate=s=>{const m=s.match(/^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})\s*([+-]\d{4})?/);if(!m)return null;const off=m[7]||'+0000';return new Date(Date.UTC(+m[1],+m[2]-1,+m[3],+m[4]-(+(off.slice(1,3))*(off[0]==='-'?-1:1)),+m[5]-(+(off.slice(3,5))*(off[0]==='-'?-1:1)),+m[6]));};
 function nodeText(el,tag){return el.querySelector(tag)?.textContent?.trim()||''}
 async function load(){
- $('status').textContent='Downloading the EPGTalk local guide…';$('guide').innerHTML='';
+ $('status').textContent='Loading the Atlanta-area station guide…';$('guide').innerHTML='';
  try{
   const res=await fetch(FEED+'?v='+Math.floor(Date.now()/3600000));if(!res.ok)throw Error('Feed returned '+res.status);
   const buf=await res.arrayBuffer();let xml;
@@ -47,7 +47,7 @@ async function load(){
   programmes=[...doc.querySelectorAll('programme')].map(p=>({channel:p.getAttribute('channel'),start:parseDate(p.getAttribute('start')||''),stop:parseDate(p.getAttribute('stop')||''),title:nodeText(p,'title')||'Untitled',sub:nodeText(p,'sub-title'),desc:nodeText(p,'desc')})).filter(p=>p.start&&p.stop);
   allLoaded=true;makeDays();render();
   $('status').textContent=channels.length+' channels · '+programmes.length.toLocaleString()+' programme listings · Feed checked '+new Date().toLocaleTimeString();
- }catch(e){$('status').textContent='Could not load listings: '+e.message+'. Try Refresh, or open the EPGTalk source link below.';$('guide').innerHTML='<div class="empty">The schedule feed could not be loaded. Check your connection or try again later.</div>'}
+ }catch(e){$('status').textContent='Could not load listings: '+e.message+'. Try Refresh, or check back later.';$('guide').innerHTML='<div class="empty">The schedule feed could not be loaded. Check your connection or try again later.</div>'}
 }
 function makeDays(){const days=[];const now=new Date();for(let i=0;i<4;i++){const d=new Date(now.getTime()+i*86400000);days.push({key:dateKey(d),label:new Intl.DateTimeFormat('en-US',{timeZone:tz,weekday:'short',month:'short',day:'numeric'}).format(d)})}if(!selectedDay)selectedDay=days[0].key;$('days').innerHTML=days.map(d=>'<button class="day '+(d.key===selectedDay?'active':'')+'" data-day="'+d.key+'">'+d.label+'</button>').join('');$('days').querySelectorAll('button').forEach(b=>b.onclick=()=>{selectedDay=b.dataset.day;makeDays();render()})}
 function render(){
