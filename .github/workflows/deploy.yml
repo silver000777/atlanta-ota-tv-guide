@@ -46,6 +46,9 @@ jobs:
               raise SystemExit(f"XMLTV feed is incomplete: {channels} channels, {programmes} programmes.")
           tree.write("US_local_guide.xml", encoding="utf-8", xml_declaration=True)
           print(f"Prepared XMLTV: {channels} channels, {programmes} programmes.")
+          for channel in root.findall("channel"):
+              names = [n.text.strip() for n in channel.findall("display-name") if n.text and n.text.strip()]
+              print("EPG_CHANNEL:", channel.get("id"), "|", " / ".join(names))
           PY
       - name: Configure Pages
         uses: actions/configure-pages@v5
