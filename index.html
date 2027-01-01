@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#101827"><title>Atlanta OTA TV Guide</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1220;--panel:#141f30;--muted:#9aabc1;--line:#28364a;--accent:#72d5c4;--white:#f4f7fb}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--white);font:15px/1.5 system-ui,-apple-system,Segoe UI,sans-serif}
+header{padding:28px max(20px,calc((100% - 1180px)/2));background:linear-gradient(120deg,#17283c,#101827);border-bottom:1px solid var(--line)}
+.kicker{color:var(--accent);font-size:12px;font-weight:800;letter-spacing:.16em;text-transform:uppercase}
+h1{font-size:clamp(27px,4vw,42px);line-height:1.1;margin:8px 0}.sub{color:var(--muted);margin:0}
+main{max-width:1180px;margin:24px auto;padding:0 18px}
+.toolbar{display:flex;gap:10px;flex-wrap:wrap;margin:18px 0}.toolbar input,.toolbar select,.toolbar button{background:var(--panel);border:1px solid var(--line);border-radius:10px;color:var(--white);padding:11px 13px;font:inherit}
+.toolbar input{flex:1;min-width:190px}.toolbar button{cursor:pointer}.toolbar button.primary{background:var(--accent);color:#08221f;border-color:var(--accent);font-weight:800}
+.status{color:var(--muted);font-size:13px;margin:12px 0}.days{display:flex;gap:8px;overflow:auto;padding:5px 0 15px}.day{white-space:nowrap;background:var(--panel);border:1px solid var(--line);color:var(--white);border-radius:9px;padding:8px 13px;cursor:pointer}.day.active{background:var(--accent);color:#08221f;border-color:var(--accent);font-weight:800}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(285px,1fr));gap:12px}.channel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:15px;min-width:0}.channel h2{font-size:16px;margin:0 0 3px}.channel .id{font-size:12px;color:var(--muted);margin-bottom:12px}.program{border-top:1px solid var(--line);padding:10px 0}.program:first-of-type{border-top:0}.time{font-size:12px;color:var(--accent);font-weight:750}.show{font-weight:650}.desc{font-size:12px;color:var(--muted);margin-top:3px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.empty{padding:34px;text-align:center;color:var(--muted);border:1px dashed var(--line);border-radius:14px}.foot{color:var(--muted);font-size:12px;margin:26px 0 40px}.foot a{color:var(--accent)}.pill{display:inline-block;border:1px solid var(--line);border-radius:99px;padding:3px 8px;font-size:11px;color:var(--muted)}
+@media(max-width:520px){header{padding:24px 18px}.grid{grid-template-columns:1fr}}
+</style></head>
+<body>
+<header><div class="kicker">Free over-the-air listings</div><h1>Atlanta · Marietta TV Guide</h1><p class="sub">Local broadcast schedules for the Atlanta, Georgia market. Times shown in Eastern Time.</p></header>
+<main>
+<div class="toolbar"><input id="search" type="search" placeholder="Search channels or programs…"><select id="channelFilter"><option value="local">Atlanta-area channels</option><option value="all">All channels in local feed</option></select><button id="reload" class="primary">Refresh listings</button></div>
+<div class="status" id="status" role="status">Loading local listings…</div>
+<div class="days" id="days"></div>
+<div class="grid" id="guide"></div>
+<p class="foot">Schedule data: <a href="https://github.com/acidjesuz/EPGTalk" target="_blank" rel="noopener">EPGTalk</a> US Local XMLTV feed. Listings are provided as-is and may be incomplete. This guide provides schedules only, not TV streams. <span class="pill">America/New_York</span></p>
+</main>
+<script>
+const FEED='https://raw.githubusercontent.com/acidjesuz/EPGTalk/master/US_local_guide.xml.gz';
+const known=/\b(WSB|WAGA|WXIA|WANF|WPCH|WGTV|WPBA|WUVG|WATL|WUPA|WPXA|WATC|WHSG|WUGA)\b/i;
+let channels=[],programmes=[],selectedDay='',allLoaded=false;
+const $=id=>document.getElementById(id);
+const tz='America/New_York';
+const dateKey=d=>new Intl.DateTimeFormat('en-CA',{timeZone:tz,year:'numeric',month:'2-digit',day:'2-digit'}).format(d);
+const fmt=d=>new Intl.DateTimeFormat('en-US',{timeZone:tz,hour:'numeric',minute:'2-digit'}).format(d);
+const parseDate=s=>{const m=s.match(/^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})\s*([+-]\d{4})?/);if(!m)return null;const off=m[7]||'+0000';return new Date(Date.UTC(+m[1],+m[2]-1,+m[3],+m[4]-(+(off.slice(1,3))*(off[0]==='-'?-1:1)),+m[5]-(+(off.slice(3,5))*(off[0]==='-'?-1:1)),+m[6]));};
+function nodeText(el,tag){return el.querySelector(tag)?.textContent?.trim()||''}
+async function load(){
+ $('status').textContent='Downloading the EPGTalk local guide…';$('guide').innerHTML='';
+ try{
+  const res=await fetch(FEED+'?v='+Math.floor(Date.now()/3600000));if(!res.ok)throw Error('Feed returned '+res.status);
+  const buf=await res.arrayBuffer();let xml;
+  if(buf[0]===0x1f&&buf[1]===0x8b){if(!('DecompressionStream'in window))throw Error('This browser cannot decompress the guide.');const stream=new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'));xml=await new Response(stream).text()}else xml=new TextDecoder().decode(buf);
+  const doc=new DOMParser().parseFromString(xml,'application/xml');if(doc.querySelector('parsererror'))throw Error('Could not read XMLTV data.');
+  channels=[...doc.querySelectorAll('channel')].map(c=>({id:c.getAttribute('id'),name:nodeText(c,'display-name')||c.getAttribute('id')})).filter(c=>c.id);
+  programmes=[...doc.querySelectorAll('programme')].map(p=>({channel:p.getAttribute('channel'),start:parseDate(p.getAttribute('start')||''),stop:parseDate(p.getAttribute('stop')||''),title:nodeText(p,'title')||'Untitled',sub:nodeText(p,'sub-title'),desc:nodeText(p,'desc')})).filter(p=>p.start&&p.stop);
+  allLoaded=true;makeDays();render();
+  $('status').textContent=channels.length+' channels · '+programmes.length.toLocaleString()+' programme listings · Feed checked '+new Date().toLocaleTimeString();
+ }catch(e){$('status').textContent='Could not load listings: '+e.message+'. Try Refresh, or open the EPGTalk source link below.';$('guide').innerHTML='<div class="empty">The schedule feed could not be loaded. Check your connection or try again later.</div>'}
+}
+function makeDays(){const days=[];const now=new Date();for(let i=0;i<4;i++){const d=new Date(now.getTime()+i*86400000);days.push({key:dateKey(d),label:new Intl.DateTimeFormat('en-US',{timeZone:tz,weekday:'short',month:'short',day:'numeric'}).format(d)})}if(!selectedDay)selectedDay=days[0].key;$('days').innerHTML=days.map(d=>'<button class="day '+(d.key===selectedDay?'active':'')+'" data-day="'+d.key+'">'+d.label+'</button>').join('');$('days').querySelectorAll('button').forEach(b=>b.onclick=()=>{selectedDay=b.dataset.day;makeDays();render()})}
+function render(){
+ if(!allLoaded)return;const q=$('search').value.toLowerCase();const mode=$('channelFilter').value;const now=new Date();
+ const relevant=channels.filter(c=>mode==='all'||known.test(c.name+' '+c.id)||/Atlanta/i.test(c.name+' '+c.id)).filter(c=>(c.name+' '+c.id).toLowerCase().includes(q)||programmes.some(p=>p.channel===c.id&&dateKey(p.start)===selectedDay&&(p.title+' '+p.desc).toLowerCase().includes(q)));
+ const html=relevant.map(c=>{const shows=programmes.filter(p=>p.channel===c.id&&dateKey(p.start)===selectedDay&&p.stop>now).sort((a,b)=>a.start-b.start).filter(p=>!q||(p.title+' '+p.desc+' '+c.name).toLowerCase().includes(q)).slice(0,12);return '<article class="channel"><h2>'+esc(c.name)+'</h2><div class="id">'+esc(c.id)+'</div>'+(shows.length?shows.map(p=>'<div class="program"><div class="time">'+fmt(p.start)+' – '+fmt(p.stop)+(p.start<=now&&p.stop>now?' · NOW':'')+'</div><div class="show">'+esc(p.title)+'</div>'+(p.sub?'<div class="desc">'+esc(p.sub)+'</div>':'')+(p.desc?'<div class="desc">'+esc(p.desc)+'</div>':'')+'</div>').join(''):'<div class="empty">No listings found for this day.</div>')+'</article>'}).join('');
+ $('guide').innerHTML=html||'<div class="empty">No matching channels. Try “All channels in local feed” or clear your search.</div>';
+}
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+$('search').addEventListener('input',render);$('channelFilter').addEventListener('change',render);$('reload').addEventListener('click',load);load();
+</script></body></html>
