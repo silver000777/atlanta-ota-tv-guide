@@ -24,7 +24,7 @@ jobs:
       - name: Download Atlanta-area XMLTV feed
         run: |
           curl --fail --location --silent --show-error --retry 3 \
-            https://raw.githubusercontent.com/acidjesuz/EPGTalk/master/US_local_guide.xml.gz \
+            https://vcicio.github.io/US-EPG/states/GA.xml.gz \
             --output US_local_guide.xml.gz
           test -s US_local_guide.xml.gz
           gzip -t US_local_guide.xml.gz
@@ -45,7 +45,12 @@ jobs:
           if not channels or not programmes:
               raise SystemExit(f"XMLTV feed is incomplete: {channels} channels, {programmes} programmes.")
           tree.write("US_local_guide.xml", encoding="utf-8", xml_declaration=True)
-          print(f"Prepared XMLTV: {channels} channels, {programmes} programmes.")
+          atlanta = [c for c in root.findall("channel") if "atlanta" in ((c.get("id") or "") + " " + " ".join((n.text or "") for n in c.findall("display-name"))).lower()]
+          print(f"Prepared Georgia XMLTV: {channels} channels, {programmes} programmes.")
+          print(f"Atlanta-tagged channels in source: {len(atlanta)}")
+          for channel in atlanta:
+              names = [n.text.strip() for n in channel.findall("display-name") if n.text and n.text.strip()]
+              print("ATLANTA_CHANNEL:", channel.get("id"), "|", " / ".join(names))
           PY
       - name: Configure Pages
         uses: actions/configure-pages@v5
