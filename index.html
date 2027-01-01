@@ -20,7 +20,7 @@ main{max-width:1180px;margin:24px auto;padding:0 18px}
 <body>
 <header><div class="kicker">Free over-the-air listings</div><h1>Atlanta · Marietta TV Guide</h1><p class="sub">Local broadcast schedules for the Atlanta, Georgia market. Times shown in Eastern Time.</p></header>
 <main>
-<div class="toolbar"><input id="search" type="search" placeholder="Search channels or programs…"><select id="channelFilter"><option value="all">All channels in local feed</option><option value="local">Major Atlanta-area channels</option></select><button id="reload" class="primary">Refresh listings</button></div>
+<div class="toolbar"><input id="search" type="search" placeholder="Search channels or programs…"><select id="channelFilter"><option value="local">Atlanta stations only</option></select><button id="reload" class="primary">Refresh listings</button></div>
 <div class="status" id="status" role="status">Loading local listings…</div>
 <div class="days" id="days"></div>
 <div class="grid" id="guide"></div>
@@ -28,7 +28,7 @@ main{max-width:1180px;margin:24px auto;padding:0 18px}
 </main>
 <script>
 const FEED='./US_local_guide.xml';
-const known=/\b(WSB|WAGA|WXIA|WANF|WPCH|WGTV|WPBA|WUVG|WATL|WUPA|WPXA|WATC|WHSG|WUGA)\b/i;
+const known=/\b(WSB(?:-TV)?|WAGA(?:-TV)?|WTBS(?:-LD)?|WUVM(?:-L[DP])?|WEQT(?:-LD)?|WATL|WDNV(?:-LD)?|WYGA(?:-CD)?|WPCH(?:-TV)?|WANF|WSKC(?:-CD)?|WBUD(?:-LD)?|WIRE(?:-CD)?|WABE(?:-TV)?|WANN(?:-CD)?|WIGL(?:-LD)?|WDTA(?:-LD)?|WTHC(?:-LD)?|W13DQ(?:-D)?|WATC(?:-DT)?|WUPA)\b/i;
 let channels=[],programmes=[],selectedDay='',allLoaded=false;
 const $=id=>document.getElementById(id);
 const tz='America/New_York';
@@ -52,7 +52,7 @@ async function load(){
 function makeDays(){const days=[];const now=new Date();for(let i=0;i<4;i++){const d=new Date(now.getTime()+i*86400000);days.push({key:dateKey(d),label:new Intl.DateTimeFormat('en-US',{timeZone:tz,weekday:'short',month:'short',day:'numeric'}).format(d)})}if(!selectedDay)selectedDay=days[0].key;$('days').innerHTML=days.map(d=>'<button class="day '+(d.key===selectedDay?'active':'')+'" data-day="'+d.key+'">'+d.label+'</button>').join('');$('days').querySelectorAll('button').forEach(b=>b.onclick=()=>{selectedDay=b.dataset.day;makeDays();render()})}
 function render(){
  if(!allLoaded)return;const q=$('search').value.toLowerCase();const mode=$('channelFilter').value;const now=new Date();
- const relevant=channels.filter(c=>mode==='all'||known.test(c.name+' '+c.id)||/Atlanta/i.test(c.name+' '+c.id)).filter(c=>(c.name+' '+c.id).toLowerCase().includes(q)||programmes.some(p=>p.channel===c.id&&dateKey(p.start)===selectedDay&&(p.title+' '+p.desc).toLowerCase().includes(q)));
+ const relevant=channels.filter(c=>known.test(c.name+' '+c.id)).filter(c=>(c.name+' '+c.id).toLowerCase().includes(q)||programmes.some(p=>p.channel===c.id&&dateKey(p.start)===selectedDay&&(p.title+' '+p.desc).toLowerCase().includes(q)));
  const html=relevant.map(c=>{const shows=programmes.filter(p=>p.channel===c.id&&dateKey(p.start)===selectedDay&&p.stop>now).sort((a,b)=>a.start-b.start).filter(p=>!q||(p.title+' '+p.desc+' '+c.name).toLowerCase().includes(q)).slice(0,12);return '<article class="channel"><h2>'+esc(c.name)+'</h2><div class="id">'+esc(c.id)+'</div>'+(shows.length?shows.map(p=>'<div class="program"><div class="time">'+fmt(p.start)+' – '+fmt(p.stop)+(p.start<=now&&p.stop>now?' · NOW':'')+'</div><div class="show">'+esc(p.title)+'</div>'+(p.sub?'<div class="desc">'+esc(p.sub)+'</div>':'')+(p.desc?'<div class="desc">'+esc(p.desc)+'</div>':'')+'</div>').join(''):'<div class="empty">No listings found for this day.</div>')+'</article>'}).join('');
  $('guide').innerHTML=html||'<div class="empty">No matching channels. Try “All channels in local feed” or clear your search.</div>';
 }
